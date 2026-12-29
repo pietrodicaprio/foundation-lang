@@ -1,0 +1,34 @@
+import std.array
+
+/// Four bytes from a place. The test of the end covers the first of them.
+fn number(data [u8], at usize) u32 {
+    if at + 4 > len(data) { panic("too short") }
+    // SAFETY: bounds: the four bytes are inside data, and any bits are a valid u32.
+    unsafe { return *pointerCast<*u32>(addressOf(data[at])) }
+}
+
+fn sums(data [u8], count usize) u64 {
+    var sum u64 = 0
+    var t usize = 0
+    while t < count {
+        var v usize = 0
+        while v < 3 {
+            const at = t * 50 + v * 12 + 6
+            const last = u64.From(number(data, at + 8))
+            sum += u64.From(number(data, at)) * 2 + u64.From(number(data, at + 4)) * 3 + last
+            v += 1
+        }
+        t += 1
+    }
+    sum
+}
+
+fn main(args [String]) i32 {
+    var data = array.Filled<u8>(92, 0)
+    data[6] = 1
+    data[10] = 1
+    data[14] = 1
+    data[88] = 5
+    if sums(data, len(args) + 2) != 11 return 1
+    0
+}

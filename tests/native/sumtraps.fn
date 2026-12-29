@@ -1,0 +1,93 @@
+import std.array
+
+// Places whose test does not prove that they lie inside. The number of arguments picks one.
+
+fn beyond(data [u8], at usize) u32 {
+    if at + 4 > len(data) return 7
+    u32.From(data[at])
+}
+
+fn replaced(at usize) u32 {
+    var data = array.Filled<u8>(16, 40)
+    if at + 4 > len(data) return 7
+    data = array.Filled<u8>(4, 41)
+    u32.From(data[at])
+}
+
+fn onePath(data [u8], at usize, test bool) u32 {
+    if test {
+        if at + 4 > len(data) return 7
+    }
+    u32.From(data[at])
+}
+
+fn loops(data [u8], from usize) u32 {
+    var at = from
+    if at + 4 > len(data) return 7
+    var sum u32 = 0
+    var round = 0
+    while round < 3 {
+        sum += u32.From(data[at])
+        at += 6
+        round += 1
+    }
+    sum
+}
+
+fn guarded(data [u8], from usize, rounds usize) u32 {
+    var sum u32 = 0
+    var round usize = 0
+    while round < rounds {
+        if from < 1000 {
+            if from + 4 <= len(data) { sum += u32.From(data[from]) }
+        }
+        round += 1
+    }
+    sum + u32.From(data[from])
+}
+
+fn picked(data [u8], first usize, second usize) u32 {
+    const known = u32.From(data[first])
+    const place = if first < second { second } else { first }
+    known + u32.From(data[place])
+}
+
+/// The step is known to fit only behind the test in the middle.
+fn paired(data [u8], from usize, x f64) u32 {
+    var at = from
+    var sum u32 = 0
+    var last = 0.0
+    while true {
+        var acc = x
+        var k i64 = 0
+        while k < 50 {
+            acc = acc * x + 0.5
+            k += 1
+        }
+        last += acc
+        sum += u32.From(data[at])
+        if at > 1000 { break }
+        at += 1
+        if at > len(data) { break }
+    }
+    if last > 0.0 { sum } else { sum + 1 }
+}
+
+fn chosen(data [u8], pick usize) u32 {
+    if pick == 1 {
+        return beyond(data, 12) + onePath(data, 12, true) + guarded(data, 12, 3) +
+            picked(data, 3, 12)
+    }
+    if pick == 2 return beyond(data, 18446744073709551612 + pick)
+    if pick == 3 return replaced(12)
+    if pick == 4 return onePath(data, 16, false)
+    if pick == 5 return loops(data, 5)
+    if pick == 6 return guarded(data, 18446744073709551600 + pick, 3)
+    if pick == 7 return picked(data, 3, 16)
+    paired(data, 18446744073709551607 + pick, 0.5)
+}
+
+fn main(args [String]) i32 {
+    const data = array.Filled<u8>(16, 40)
+    if chosen(data, len(args) + 1) == 320 { 0 } else { 1 }
+}

@@ -1,0 +1,33 @@
+import std.array
+
+/// The first test proves that the place itself lies inside.
+fn word(data [u8], at usize) u32 {
+    if at + 4 > len(data) return 7
+    u32.From(data[at]) + 1
+}
+
+fn turned(data [u8], at usize) u32 {
+    if len(data) >= at + 2 { return u32.From(data[at]) + 2 }
+    9
+}
+
+/// The place moves on after the test.
+fn moved(data [u8], from usize, step usize) u32 {
+    var at = from
+    if at + 4 > len(data) return 7
+    at += step
+    u32.From(data[at])
+}
+
+fn main(args [String]) i32 {
+    var data = array.Filled<u8>(16, 40)
+    data[12] = 90
+    var at usize = 12
+    if word(data, at) != 91 || turned(data, at) != 92 || moved(data, at, 0) != 90 return 1
+    at = 13
+    if word(data, at) != 7 || turned(data, at) != 42 return 2
+    at = 15
+    if turned(data, at) != 9 return 3
+    if moved(data, 12, len(args) + 4) != 0 return 4
+    0
+}
