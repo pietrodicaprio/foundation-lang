@@ -1,0 +1,117 @@
+// The numbers come through a function of C, so none is known before the program runs.
+extern c fn absolute(value i32) i32 as abs
+
+fn sameLong(value i32) i64 { i64.From(absolute(value)) }
+
+fn low(a i64, b i64) i64 { if a < b { a } else { b } }
+
+fn high(a i64, b i64) i64 { if a > b { a } else { b } }
+
+/// The same outcomes with the operands the other way around, or with equality.
+fn lowOther(a i64, b i64) i64 { if a >= b { b } else { a } }
+
+fn highOther(a i64, b i64) i64 { if a <= b { b } else { a } }
+
+fn lowNatural(a u64, b u64) u64 { if a < b { a } else { b } }
+
+fn highNatural(a u64, b u64) u64 { if a < b { b } else { a } }
+
+fn lowShort(a i32, b i32) i32 { if a < b { a } else { b } }
+
+fn highShort(a u32, b u32) u32 { if a > b { a } else { b } }
+
+fn lowByte(a i8, b i8) i8 { if a < b { a } else { b } }
+
+fn highByte(a u8, b u8) u8 { if a > b { a } else { b } }
+
+/// This one is no smaller number: it keeps the larger one when they are in order.
+fn mixed(a i64, b i64, c i64) i64 { if a < b { a } else { c } }
+
+fn longs(small i64, large i64) i32 {
+    if low(small, large) != small || low(large, small) != small || low(small, small) != small return 1
+    if high(small, large) != large || high(large, small) != large return 2
+    if low(-small, -large) != -large || high(-small, -large) != -small return 3
+    if low(-large, small) != -large || high(-large, small) != small return 4
+    if lowOther(small, large) != small || lowOther(large, small) != small return 5
+    if highOther(-small, large) != large || highOther(large, -small) != large return 6
+    if mixed(small, large, 9) != small || mixed(large, small, 9) != 9 return 7
+    // The lower halves of these are in the other order.
+    if low(small + 4294967296, large) != large || high(small + 4294967296, large) == large return 8
+    0
+}
+
+fn naturals(small i64, large i64) i32 {
+    const near = u64.From(small) else { return 9 }
+    const top u64 = 18446744073709551615 - near
+    if lowNatural(near, top) != near || lowNatural(top, near) != near return 10
+    if highNatural(near, top) != top || highNatural(top, near) != top return 11
+    const one = i32.From(small) else { return 12 }
+    const two = i32.From(large) else { return 13 }
+    if lowShort(one, two) != one || lowShort(-one, -two) != -two || lowShort(two, -two) != -two return 14
+    const three = u32.From(small) else { return 15 }
+    const most u32 = 4294967295 - three
+    if highShort(three, most) != most || highShort(most, three) != most return 16
+    0
+}
+
+fn bytes(small i64, large i64) i32 {
+    const one = i8.From(small) else { return 17 }
+    const two = i8.From(large) else { return 18 }
+    if lowByte(one, two) != one || lowByte(-one, -two) != -two || lowByte(-two, one) != -two return 19
+    const three = u8.From(small) else { return 20 }
+    const most u8 = 255 - three
+    if highByte(three, most) != most || highByte(most, three) != most return 21
+    0
+}
+
+/// More numbers than registers, so that some of them wait in the frame.
+fn many(first i64, second i64) i64 {
+    var a = first
+    var b = second
+    var c = first + 1
+    var d = second - 1
+    var e = first + 2
+    var f = second - 2
+    var g = first + 3
+    var h = second - 3
+    var i = first + 4
+    var j = second - 4
+    var k = first + 5
+    var l = second - 5
+    var m = first + 6
+    var n = second - 6
+    var round i64 = 0
+    while round < 5 {
+        const kept = a
+        a = low(b, c) + round
+        b = high(c, d) - round
+        c = low(d, e)
+        d = high(e, f)
+        e = low(f, g)
+        f = high(g, h)
+        g = low(h, i)
+        h = high(i, j)
+        i = low(j, k)
+        j = high(k, l)
+        k = low(l, m)
+        l = high(m, n)
+        m = low(n, kept)
+        n = high(kept, a)
+        round += 1
+    }
+    a + b * 3 + c * 5 + d * 7 + e * 11 + f * 13 + g * 17 + h * 19 + i * 23 + j * 29 + k * 31 +
+        l * 37 + m * 41 + n * 43
+}
+
+fn main() i32 {
+    const small = sameLong(-3)
+    const large = sameLong(100)
+    const first = longs(small, large)
+    if first != 0 return first
+    const second = naturals(small, large)
+    if second != 0 return second
+    const third = bytes(small, large)
+    if third != 0 return third
+    if many(small, large) != 3169 return 22
+    0
+}

@@ -153,6 +153,15 @@ fn irCopiesWhole(item irInstruction) bool {
     match item.operation { Copy: item.left != 0 && item.wide && !item.real _: false }
 }
 
+/// Whether an instruction leaves one of two whole registers.
+fn irPicksWhole(item irInstruction) bool {
+    match item.operation {
+        Least: item.wide && !item.real
+        Most: item.wide && !item.real
+        _: false
+    }
+}
+
 /// Pairs of registers in one list for each first register.
 struct irPartners {
     heads wordTable = newWordTable()
@@ -187,7 +196,8 @@ fn irGatherBounds(&unit irUnit, &bounds irBounds) void {
             bounds.add(lower, limit, false)
             if irBranchesOver(item) { bounds.add(item.right, item.left, false) }
         }
-        if irCopiesWhole(item) { sources.add(item.target, item.left) }
+        if irCopiesWhole(item) || irPicksWhole(item) { sources.add(item.target, item.left) }
+        if irPicksWhole(item) { sources.add(item.target, item.right) }
         const compares = irChecksBelow(item) || irBranchesBelow(item)
         if compares && bounds.limit(item) <= unit.registers {
             rivals.add(item.left, item.right)
@@ -241,6 +251,13 @@ fn irLearnBelow(&bounds irBounds, first u64, second u64) void {
     }
 }
 
+/// Whether a fact about one register is known about another one.
+fn irHoldsFor(&bounds irBounds, id u64, register u64, other u64) bool {
+    const first = if bounds.first(id) == register { other } else { bounds.first(id) }
+    const second = if bounds.second(id) == register { other } else { bounds.second(id) }
+    bounds.proven(first, second, bounds.same(id))
+}
+
 /// Follow what an instruction does to the facts.
 fn irFollowBounds(&bounds irBounds, item irInstruction) void {
     if irChecksBelow(item) || irChecksAbove(item) {
@@ -250,16 +267,18 @@ fn irFollowBounds(&bounds irBounds, item irInstruction) void {
     }
     const target = item.target
     if target == 0 || bounds.heads.at(target) == 0 return
-    const source = if irCopiesWhole(item) { item.left } else { 0 }
-    if source == target return
+    const picks = irPicksWhole(item)
+    const source = if picks || irCopiesWhole(item) { item.left } else { 0 }
+    if source == target && !picks return
     // The source keeps its value, so what it proves is there before and after.
     var at = bounds.heads.at(target)
     while at != 0 {
         const id = at - 1
         at = bounds.next(id, target)
-        const first = if bounds.first(id) == target { source } else { bounds.first(id) }
-        const second = if bounds.second(id) == target { source } else { bounds.second(id) }
-        if source != 0 && bounds.proven(first, second, bounds.same(id)) {
+        // What holds for both registers holds for the one that is left.
+        const holds = source != 0 && irHoldsFor(&bounds, id, target, source) &&
+            (!picks || irHoldsFor(&bounds, id, target, item.right))
+        if holds {
             irSetBit(&bounds.state, 0, id)
         } else { irForgetBit(&bounds.state, id) }
     }
