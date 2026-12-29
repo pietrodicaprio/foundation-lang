@@ -442,6 +442,22 @@ fn armWriteStore(&w armWriter, &machine nativeMachine, item irInstruction) void 
     armTouch(&machine, armAccess(item.width, false, false, false), item.width, source, place)
 }
 
+/// Leave the smaller or the larger of two integers.
+fn armWriteExtreme(&w armWriter, &machine nativeMachine, item irInstruction) void {
+    const left = armSource(&w, &machine, item.left, 16)
+    const right = armSource(&w, &machine, item.right, 17)
+    arm(&machine, armAlu(.Subtract, item.wide, true, 31, left, right))
+    const least = match item.operation { Least: true _: false }
+    const condition u64 = if least {
+        if item.signed { 0x8c } else { 0x82 }
+    } else {
+        if item.signed { 0x8f } else { 0x87 }
+    }
+    const target = armTarget(&w, item.target)
+    arm(&machine, armSelect(target, left, right, armCondition(condition, false)))
+    armKeep(&w, &machine, item.target, target)
+}
+
 fn armWriteCompare(&w armWriter, &machine nativeMachine, item irInstruction) void {
     if item.real {
         const left = armSourceReal(&w, &machine, item.left, 30)
@@ -1669,6 +1685,8 @@ fn armWriteInstruction(
             arm(&machine, armSelect(target, left, right, armCondition(item.condition, false)))
             armKeep(&w, &machine, item.target, target)
         }
+        Least: armWriteExtreme(&w, &machine, item)
+        Most: armWriteExtreme(&w, &machine, item)
         Check: {
             armWriteCompare(&w, &machine, item)
             armTrap(&w, &machine, item, armCondition(item.trap, item.real))

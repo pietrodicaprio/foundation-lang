@@ -857,8 +857,8 @@ fn irWaitsForLeft(item irInstruction) bool {
     match item.operation {
         Subtract: true
         Divide: item.real
-        Least: true
-        Most: true
+        Least: item.real
+        Most: item.real
         _: false
     }
 }

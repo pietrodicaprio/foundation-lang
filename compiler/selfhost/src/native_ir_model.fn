@@ -19,7 +19,7 @@ enum irOperation {
     Negate
     Not
     Divide
-    // The left float where it is less, or more, than the right one, and the right one otherwise.
+    // The left number where it is less, or more, than the right one, and the right one otherwise.
     Least
     Most
     // Turn an integer of up to 32 bits into a float.

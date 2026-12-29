@@ -566,7 +566,7 @@ fn irCountTruth(
 
 /// Whether two operands are the same local or the same number. A literal can lose
 /// digits, or all of them, on its way to a narrower type.
-fn irSameFloat(&function firFunction, a u64, b u64) bool {
+fn irSameNumber(&function firFunction, a u64, b u64) bool {
     const one = irPeel(&function, a)
     const two = irPeel(&function, b)
     if firExpressionTypeKind(&function, one) != firExpressionTypeKind(&function, two) return false
@@ -597,7 +597,7 @@ fn irOppositeOf(&function firFunction, id u64) Option<u64> {
     irLocalOf(&function, operand)
 }
 
-/// What a choice between two floats compares, in the order in which it keeps them.
+/// What a choice between two numbers compares, in the order in which it keeps them.
 struct irExtreme {
     operation irOperation
     left u64
@@ -606,26 +606,35 @@ struct irExtreme {
     opposite bool = false
 }
 
-/// Find the smaller or the larger of two floats, or a float without its sign. Neither has an
+/// Find the smaller or the larger of two numbers, or a float without its sign. Neither has an
 /// outcome that a processor can guess, so they are computed instead of jumped to.
 fn irFindExtreme(&function firFunction, choice firConditionalExpression) Option<irExtreme> {
     const item = match nativeOperand(&function, choice.condition) {
         Binary(found): found
         _: { return .None }
     }
-    const less = match item.operation { Less: true Greater: false _: { return .None } }
-    if !firFloatingKind(firExpressionTypeKind(&function, item.left)) return .None
+    const kind = firExpressionTypeKind(&function, item.left)
+    const real = firFloatingKind(kind)
+    if !real && (!nativeScalar(kind) || kind == .Bool) return .None
+    const less = match item.operation {
+        Less: true
+        Greater: false
+        // Equal integers are the same, and equal floats can differ in the sign of zero.
+        LessEqual: { if real { return .None } true }
+        GreaterEqual: { if real { return .None } false }
+        _: { return .None }
+    }
     var yes = firBlockAt(&function, choice.thenBlock)
     var no = firBlockAt(&function, choice.elseBlock)
     if yes.statements.len() != 0 || yes.drops.len() != 0 ||
         no.statements.len() != 0 || no.drops.len() != 0 return .None
     const one = choice.thenValue
     const two = choice.elseValue
-    if irSameFloat(&function, one, item.left) && irSameFloat(&function, two, item.right) {
+    if irSameNumber(&function, one, item.left) && irSameNumber(&function, two, item.right) {
         const operation = if less { irOperation.Least } else { irOperation.Most }
         return .Some(irExtreme { operation = operation left = one right = two })
     }
-    if irSameFloat(&function, one, item.right) && irSameFloat(&function, two, item.left) {
+    if irSameNumber(&function, one, item.right) && irSameNumber(&function, two, item.left) {
         const operation = if less { irOperation.Most } else { irOperation.Least }
         return .Some(irExtreme { operation = operation left = one right = two })
     }
@@ -636,7 +645,7 @@ fn irFindExtreme(&function firFunction, choice firConditionalExpression) Option<
     const peeled = irPeel(&function, two)
     const kept = irLocalOf(&function, peeled) else { return .None }
     if !less || bits != 0 || local != kept ||
-        !irSameFloat(&function, two, item.left) return .None
+        !irSameNumber(&function, two, item.left) return .None
     .Some(irExtreme { operation = .Most left = two right = two opposite = true })
 }
 
@@ -648,7 +657,23 @@ fn irKeepExtreme(
     found irExtreme,
     result u64
 ) bool {
-    const width = irWidth(firExpressionTypeKind(&function, found.right))
+    const kind = firExpressionTypeKind(&function, found.right)
+    const width = irWidth(kind)
+    if !firFloatingKind(kind) {
+        const one = irWord(&b, &machine, &program, &function, found.left) else { return false }
+        const two = irWord(&b, &machine, &program, &function, found.right) else { return false }
+        const left = irMaterialize(&b, one)
+        const right = irMaterialize(&b, two)
+        const kept = b.define(irInstruction {
+            operation = found.operation
+            wide = irWide(kind)
+            signed = semanticSignedKind(kind)
+            left = left.register
+            right = right.register
+        })
+        b.move(result, kept)
+        return true
+    }
     const first = irWord(&b, &machine, &program, &function, found.left) else { return false }
     var left = irMaterializeReal(&b, first)
     var right = left

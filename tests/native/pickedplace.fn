@@ -1,0 +1,19 @@
+import std.array
+
+/// Both places lie inside, so the one that is left does too.
+fn both(data [u8], first usize, second usize) u32 {
+    const sum = u32.From(data[first]) + u32.From(data[second])
+    const least = if first < second { first } else { second }
+    const most = if first > second { first } else { second }
+    sum + u32.From(data[least]) * 10 + u32.From(data[most]) * 100
+}
+
+fn main(args [String]) i32 {
+    var data = array.Filled<u8>(16, 1)
+    data[2] = 3
+    data[9] = 5
+    const place = len(args) + 2
+    if both(data, place, 9) != 538 || both(data, 9, place) != 538 return 1
+    if both(data, place, place) != 336 return 2
+    0
+}

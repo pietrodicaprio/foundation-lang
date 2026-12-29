@@ -458,6 +458,9 @@ fn irNaturalReason(instruction irInstruction, wide bool) irReason {
 /// How an instruction can prove a fact of the register it writes.
 fn irReasonFor(instruction irInstruction, fact irFact) irReason {
     if instruction.real || instruction.memory return irReason {}
+    // One of the two registers is left.
+    const picks = match instruction.operation { Least: true Most: true _: false }
+    if picks return irReason { both = instruction.wide || !fact.wide }
     if irNatural(fact) {
         const reason = irNaturalReason(instruction, fact.wide)
         const helps = reason.holds || reason.left || reason.right || reason.both
