@@ -12,7 +12,13 @@ fn nativeRecover(&machine nativeMachine) bool {
 }
 
 /// Report a function once and drop what its unfinished body left behind.
-fn nativeRejectFunction(&machine nativeMachine, &function firFunction) bool {
+fn nativeRejectFunction(
+    &machine nativeMachine,
+    &program firProgram,
+    &function firFunction
+) bool {
+    // A build that reuses the earlier one starts over with every body, so this is no finding yet.
+    if program.missed return false
     machine.rejected += 1
     const place = replace machine.refusal with .None else { function.sourceSpan }
     const reason = if place.offset == function.sourceSpan.offset {
@@ -56,8 +62,9 @@ fn nativeProgramEntry(
         machine.listed && program.sharesRuntime)
     if !irEmit(&machine, &unit, &function, input, &target) return false
     target = nativeCallTarget { address = machine.stream.len() + 1 }
+    discard machine.looks.add(id * 4294967296 + resumeComplete())
     if !nativeEmitUnit(&machine, &program, &function, id, input, &target) &&
-        !nativeRejectFunction(&machine, &function) return false
+        !nativeRejectFunction(&machine, &program, &function) return false
     machine.entry = target.address - 1
     true
 }
@@ -82,6 +89,7 @@ fn nativeObject(
     }
     machine.windows = machine.format == .Coff
     machine.apple = machine.format == .Macho
+    var tick = compilerTimingStamp(compilerTimingEnabled())
     // Two libraries of a program could hold the same list under one name.
     if program.release && !library { firKeepLists(&machine, &program) }
     if !nativePlanData(&machine, &program) return .None
@@ -91,6 +99,11 @@ fn nativeObject(
     machine.compact = machine.alone && exports.len() == 0
     machine.advanced = program.targetArchitecture == "x86_64_v3"
     irNoteShapes(&machine, &program)
+    nativeRecordLayouts(&machine, &program)
+    compilerReportTime(tick, "  layouts")
+    tick = compilerTimingStamp(tick != 0)
+    nativeOpenPlans(&machine, &program, &exports, input)
+    irRecallVerdicts(&machine, &program)
     if library {
         nativeVariantLayouts(&machine, &program)
         if !nativeContractLayouts(&machine, &program) return .None
@@ -107,10 +120,21 @@ fn nativeObject(
     const mainSize = machine.stream.len()
     if !nativeEmitExports(&machine, &program, &exports, input) return .None
     if !nativeResolveCalls(&machine, &program, input) || machine.rejected != 0 return .None
+    compilerReportTime(tick, "  functions")
+    tick = compilerTimingStamp(tick != 0)
     match replace machine.cache with .None {
         None: {}
-        Some(active): active.report()
+        Some(active): {
+            var cache = active
+            nativeWritePlans(cache.root, &cache.plans)
+            program.planKeys = copyFirStringArena(&cache.plans.keys)
+            resumeLooks(&program, &cache.keys, &machine.looks)
+            irKeepVerdicts(&machine, &program)
+            cache.report()
+        }
     }
+    compilerReportTime(tick, "  plan writing")
+    tick = compilerTimingStamp(tick != 0)
     if !nativeFinishData(&machine, &program) return .None
     var debug = nativeDebug {}
     var notes = coffNotes { types = nativeDebugBuffer() symbols = nativeDebugBuffer() }
@@ -120,5 +144,9 @@ fn nativeObject(
         }
     }
     machine.named = debug.named.len() / 3
-    x64Finish(&machine, mainSize, &debug, $notes)
+    compilerReportTime(tick, "  data and debug")
+    tick = compilerTimingStamp(tick != 0)
+    const finished = x64Finish(&machine, mainSize, &debug, $notes)
+    compilerReportTime(tick, "  object")
+    finished
 }
