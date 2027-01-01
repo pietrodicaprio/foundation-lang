@@ -126,7 +126,9 @@ fn nativeObject(
         None: {}
         Some(active): {
             var cache = active
-            nativeWritePlans(cache.root, &cache.plans)
+            var plans = replace cache.plans with nativePlans {}
+            nativeWritePlans(cache.root, &plans)
+            cache.plans = plans
             program.planKeys = copyFirStringArena(&cache.plans.keys)
             resumeLooks(&program, &cache.keys, &machine.looks)
             irKeepVerdicts(&machine, &program)
