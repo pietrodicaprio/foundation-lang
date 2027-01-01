@@ -919,6 +919,7 @@ function(foundation_compiler_tool name)
 endfunction()
 
 foundation_compiler_tool(mcp compiler/src/mcp_transport.c)
+target_link_libraries(foundation-mcp PRIVATE foundation_shell_cache)
 foundation_compiler_tool(ls)
 set_target_properties(foundation-ls PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(foundation-ls PRIVATE
@@ -3704,7 +3705,8 @@ if(BUILD_TESTING)
     endif()
     if(forge_programs AND NOT CMAKE_CROSSCOMPILING)
         foreach(temporary_case loop-return-temporaries loop-temporary-order
-            expression-temporary-order task-temporary-order)
+            expression-temporary-order task-temporary-order task-in-place-select
+            task-in-place-aligned)
             foreach(temporary_backend forge llvm c)
                 add_test(
                     NAME compiler.run.${temporary_case}.${temporary_backend}
@@ -6956,6 +6958,24 @@ if(BUILD_TESTING)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/assert-run.cmake
     )
     add_test(
+        NAME compiler.run.datagram-halves.llvm
+        COMMAND ${CMAKE_COMMAND}
+            -DCOMPILER=$<TARGET_FILE:foundationc>
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/accept/datagram-halves.fn
+            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/accept/datagram-halves.out
+            -DBACKEND=llvm
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/assert-run.cmake
+    )
+    add_test(
+        NAME compiler.run.datagram-halves.c
+        COMMAND ${CMAKE_COMMAND}
+            -DCOMPILER=$<TARGET_FILE:foundationc>
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/accept/datagram-halves.fn
+            -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/accept/datagram-halves.out
+            -DBACKEND=c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/assert-run.cmake
+    )
+    add_test(
         NAME compiler.run.web-server
         COMMAND ${CMAKE_COMMAND}
             -DCOMPILER=$<TARGET_FILE:foundationc>
@@ -9528,7 +9548,7 @@ if(BUILD_TESTING)
             accept/sequence-temporaries accept/text-parts
             accept/function-options accept/raw-nodes accept/unicode
             accept/loop-jumps accept/float-loops accept/index-checks
-            accept/large-divisors accept/call-words-floats accept/capture-large-enum accept/address-in-place accept/short-if-tail accept/wide-loops accept/bounded-sums accept/word-loops accept/kept-lists accept/taken-values accept/narrow-loops accept/short-rounds accept/shared-values accept/paired-rounds accept/known-choices accept/zero-factor accept/array-limits accept/counted-loops accept/text-lengths accept/falling-index accept/float-pairs accept/float-operands accept/own-options accept/frame-calls accept/compound-self accept/nested-indices accept/meeting-limits accept/marked-pages
+            accept/large-divisors accept/call-words-floats accept/capture-large-enum accept/address-in-place accept/short-if-tail accept/wide-loops accept/bounded-sums accept/word-loops accept/kept-lists accept/taken-values accept/narrow-loops accept/short-rounds accept/shared-values accept/paired-rounds accept/known-choices accept/zero-factor accept/array-limits accept/counted-loops accept/text-lengths accept/falling-index accept/float-pairs accept/float-operands accept/own-options accept/frame-calls accept/compound-self accept/nested-indices accept/meeting-limits accept/marked-pages accept/serializer-direct accept/serializer-tree
             accept/unpacked-pairs accept/asked-ranges accept/values-in-place accept/multiplied-rows accept/number-chains accept/calls-back accept/counted-answers accept/large-values-moved accept/copied-values accept/chosen-assignments accept/list-copies accept/captured-payload accept/captured-names accept/select-without-delay accept/range selfhost/once-closure selfhost/temporary-places
             selfhost/transferable-once-closure
             selfhost/thread-local-variable selfhost/task-local-variable
