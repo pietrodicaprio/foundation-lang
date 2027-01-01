@@ -16,6 +16,7 @@ struct irCheckpoint {
     loops u64
     heads u64
     workers u64
+    resumes u64
     masks u64
     signs u64
     pending u64
@@ -48,6 +49,7 @@ struct irCheckpoint {
     spot u64
     named u64
     names u64
+    anchors u64
     current irBlock
     last irInstruction
 }
@@ -69,6 +71,7 @@ fn irMark(&b irBuilder) irCheckpoint {
         loops = b.unit.loops.len()
         heads = b.unit.heads.len()
         workers = b.unit.workers.len()
+        resumes = b.unit.resumes.len()
         masks = b.unit.masks.len()
         signs = b.unit.signs.len()
         pending = b.pending.len()
@@ -101,6 +104,7 @@ fn irMark(&b irBuilder) irCheckpoint {
         spot = b.spot
         named = b.named
         names = b.unit.names.len()
+        anchors = b.unit.anchors.len()
         current = irBlockAt(&b.unit, block)
         last = if count == 0 { irInstruction { operation = .Empty } } else {
             irInstructionAt(&b.unit, count - 1)
@@ -123,6 +127,7 @@ fn irRewind(&b irBuilder, mark irCheckpoint) void {
     b.unit.loops.words.shrink(mark.loops * 3)
     b.unit.heads.shrink(mark.heads)
     b.unit.workers.truncate(mark.workers)
+    b.unit.resumes.shrink(mark.resumes)
     var register = b.unit.registers
     while register > mark.registers {
         if b.unit.isReal(register) {
@@ -176,6 +181,7 @@ fn irRewind(&b irBuilder, mark irCheckpoint) void {
     b.spot = mark.spot
     b.named = mark.named
     b.unit.names.shrink(mark.names)
+    b.unit.anchors.shrink(mark.anchors)
 }
 
 fn irReleased(&b irBuilder, local u64) bool { (b.traits.at(b.base + local) & 1) != 0 }
