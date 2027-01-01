@@ -13,6 +13,20 @@
 #include <malloc.h>
 #endif
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define FDN_TEST_SANITIZED 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define FDN_TEST_SANITIZED 1
+#endif
+#if defined(__linux__) && defined(__GLIBC__)
+#if __GLIBC_PREREQ(2, 34) && UINTPTR_MAX > 0xffffffffU && !defined(FDN_TEST_SANITIZED)
+#define FDN_TEST_FIELD_REST 1
+#endif
+#endif
+
 #define REQUIRE(condition) \
     do { \
         if (!(condition)) { \
@@ -103,6 +117,47 @@ static int huge_pages(void *block) {
     }
     fclose(maps);
     return found;
+}
+
+/* A crash report holds every block, and none of the addresses that are only taken for later. */
+static int crash_report(void) {
+    enum { BLOCKS = 65536 };
+    unsigned char **blocks = malloc(BLOCKS * sizeof(*blocks));
+    REQUIRE(blocks != NULL);
+    for (size_t index = 0; index < BLOCKS; ++index) {
+        blocks[index] = foundation_runtime_memory_allocate(200);
+        REQUIRE(blocks[index] != NULL);
+        memset(blocks[index], 0x5a, 200);
+    }
+    FILE *maps = fopen("/proc/self/smaps", "r");
+    char line[4096];
+    unsigned long long start = 0, end = 0;
+    size_t lost = 0, large = 0;
+    while (maps != NULL && fgets(line, sizeof(line), maps) != NULL) {
+        unsigned long long from, to;
+        if (sscanf(line, "%llx-%llx ", &from, &to) == 2) {
+            start = from;
+            end = to;
+        }
+        if (strncmp(line, "VmFlags:", 8) != 0) continue;
+        if (strstr(line, " dd") == NULL) {
+#if !defined(FDN_TEST_SANITIZED)
+            if (end - start > (unsigned long long)4 << 30) ++large;
+#endif
+            continue;
+        }
+        for (size_t index = 0; index < BLOCKS; ++index) {
+            const uintptr_t place = (uintptr_t)blocks[index];
+            if (place + 199 >= start && place < end) ++lost;
+        }
+    }
+    if (maps != NULL) fclose(maps);
+    REQUIRE(lost == 0 && large == 0);
+    for (size_t index = 0; index < BLOCKS; ++index) {
+        foundation_runtime_memory_release(blocks[index], 200);
+    }
+    free(blocks);
+    return 0;
 }
 
 /* Large blocks ask for huge pages when they grow, or when the program says that it fills them. */
@@ -244,7 +299,67 @@ static int cross_threads(void) {
 }
 #endif
 
+#if defined(FDN_TEST_FIELD_REST)
+typedef struct field_rest_frame {
+    size_t bin;
+    unsigned char tag;
+    unsigned char *block;
+} field_rest_frame;
+
+static void *field_rest_worker(void *context) {
+    field_rest_frame *frame = context;
+    const size_t size = 24 + 16 * frame->bin;
+    frame->block = foundation_runtime_memory_take(frame->bin);
+    if (frame->block == NULL) return (void *)1;
+    memset(frame->block, frame->tag, size);
+    return NULL;
+}
+
+static int field_rest_round(size_t bin, unsigned char tag, unsigned char **block) {
+    field_rest_frame frame = {bin, tag, NULL};
+    pthread_t thread;
+    void *result = NULL;
+    REQUIRE(pthread_create(&thread, NULL, field_rest_worker, &frame) == 0);
+    REQUIRE(pthread_join(thread, &result) == 0);
+    REQUIRE(result == NULL && frame.block != NULL);
+    *block = frame.block;
+    return 0;
+}
+
+static int field_rest_filled(const unsigned char *block, size_t size, unsigned char tag) {
+    for (size_t index = 0; index < size; ++index) {
+        if (block[index] != tag) return 1;
+    }
+    return 0;
+}
+
+/* A thread exits with its block still live. The next thread must get the untouched rest of the
+   same run, not a new run. Repeating the round checks that a saved rest can be saved again. */
+static int field_rests(void) {
+    const size_t bin = 63;
+    const size_t size = 24 + 16 * bin;
+    const size_t stride = 32 + 16 * bin;
+    unsigned char *first = NULL, *second = NULL, *third = NULL;
+    REQUIRE(field_rest_round(bin, 0x5a, &first) == 0);
+    REQUIRE(field_rest_round(bin, 0xa5, &second) == 0);
+    REQUIRE((uintptr_t)second == (uintptr_t)first + stride);
+    REQUIRE(field_rest_filled(first, size, 0x5a) == 0);
+    REQUIRE(field_rest_round(bin, 0x3c, &third) == 0);
+    REQUIRE((uintptr_t)third == (uintptr_t)second + stride);
+    REQUIRE(field_rest_filled(first, size, 0x5a) == 0);
+    REQUIRE(field_rest_filled(second, size, 0xa5) == 0);
+    REQUIRE(field_rest_filled(third, size, 0x3c) == 0);
+    foundation_runtime_memory_give(third, bin);
+    foundation_runtime_memory_give(second, bin);
+    foundation_runtime_memory_give(first, bin);
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv) {
+#if defined(FDN_TEST_FIELD_REST)
+    REQUIRE(field_rests() == 0);
+#endif
     const size_t live = fdn_live_allocations();
     if (argc > 1 && strcmp(argv[1], "twice") == 0) {
         void *block = foundation_runtime_memory_allocate(64);
@@ -270,6 +385,7 @@ int main(int argc, char **argv) {
 #if defined(__linux__)
     REQUIRE(large_blocks() == 0);
     REQUIRE(huge_blocks() == 0);
+    REQUIRE(crash_report() == 0);
 #endif
 #if !defined(_WIN32)
     REQUIRE(cross_threads() == 0);

@@ -61,6 +61,19 @@ fn applicationSerializerScalarName(&type semanticType) String {
     }
 }
 
+/// A struct to plan code for. The one of the program stays in its place, because a field can name it.
+fn applicationStruct(&program firProgram, id u64) firStruct {
+    const taken = program.structs.take(id) else { panic("struct slot is empty") }
+    const firStructCopy { original value } = copyFirStruct($taken)
+    program.structs.restore(id, $original)
+    value
+}
+
+fn applicationSerializerIsList(&program firProgram, &type semanticType) bool {
+    var base = applicationBaseType(&type)
+    base.arguments.len() == 1 && applicationNamedStruct(&program, &base, "std.array.Array")
+}
+
 fn applicationSerializerTypeSupported(
     &program firProgram,
     &type semanticType
@@ -70,7 +83,8 @@ fn applicationSerializerTypeSupported(
         applicationNamedStruct(&program, &base, "std.prelude.UUID") {
         return true
     }
-    if applicationBuiltinOption(&program, &base) {
+    if applicationBuiltinOption(&program, &base) ||
+        applicationSerializerIsList(&program, &base) {
         var argument = semanticTypeArgument(&base, 0)
         return applicationSerializerTypeSupported(&program, &argument)
     }
@@ -325,10 +339,7 @@ fn applicationPlanSerializers(
 ) void {
     var typeIndex u64 = 0
     while typeIndex < program.structs.len() {
-        var type = match program.structs.take(typeIndex) {
-            None: panic("struct slot is empty")
-            Some(type): type
-        }
+        var type = applicationStruct(&program, typeIndex)
         const local = applicationPackageName(type.name) == model.rootPackage
         const serializable = applicationHasAttribute(
             &program, &type.attributes, "foundation.serializer.Serializable")
@@ -347,6 +358,7 @@ fn applicationPlanSerializers(
             } else {
                 var plan = applicationSerializerPlan {
                     type = typeIndex
+                    number = model.serializers.len()
                     fields = newArena<applicationSerializerField>()
                     encoder = .None
                     decoder = .None
@@ -499,7 +511,6 @@ fn applicationPlanSerializers(
                 discard model.serializers.add($plan)
             }
         }
-        program.structs.restore(typeIndex, $type)
         typeIndex += 1
     }
     if model.serializers.len() == 0 return
@@ -511,10 +522,7 @@ fn applicationPlanSerializers(
             None: panic("application serializer plan slot is empty")
             Some(serializer): serializer
         }
-        var type = match program.structs.take(serializer.type) {
-            None: panic("serializer struct slot is empty")
-            Some(type): type
-        }
+        var type = applicationStruct(&program, serializer.type)
         var fieldIndex u64 = 0
         while fieldIndex < type.fields.len() {
             var field = match type.fields.take(fieldIndex) {
@@ -525,20 +533,19 @@ fn applicationPlanSerializers(
             type.fields.restore(fieldIndex, $field)
             fieldIndex += 1
         }
-        program.structs.restore(serializer.type, $type)
         model.serializers.restore(serializerIndex, $serializer)
         serializerIndex += 1
     }
 }
 
 fn applicationSerializerHelperName(
-    type u64,
+    number u64,
     field u64,
     suffix String,
     decode bool
 ) String {
     "foundationSerializer" + ("Decode" if decode else "Encode") +
-        format.U64(type) + "Field" + format.U64(field) + suffix
+        format.U64(number) + "Field" + format.U64(field) + suffix
 }
 
 fn applicationSerializerZeroValue(
@@ -555,6 +562,11 @@ fn applicationSerializerZeroValue(
         return "UUID.Nil()"
     }
     if applicationBuiltinOption(&program, &base) return ".None"
+    if applicationSerializerIsList(&program, &base) {
+        var item = semanticTypeArgument(&base, 0)
+        return applicationQualifiedName(&model, "std.array.New") + "<" +
+            applicationSourceTypeName(&program, &model, &item) + ">()"
+    }
     if base.kind == .StructValue &&
         base.declaration < program.structs.len() {
         return applicationSourceTypeName(&program, &model, &base) +
@@ -657,6 +669,41 @@ fn applicationEmitSerializerHelper(
             )
         }
         var child = semanticTypeArgument(&value, 0)
+        applicationEmitSerializerHelper(
+            &program, &model, &child, childName, decode, &output)
+        return
+    }
+    if applicationSerializerIsList(&program, &value) {
+        var child = semanticTypeArgument(&value, 0)
+        const childName = name + "Item"
+        const place = ", policy, " + applicationQualifiedName(
+            &model, "foundation.serializer.Place") + "(field, at)) else error {\n" +
+            "            return .Err(error)\n        }\n"
+        if decode {
+            applicationAppend(
+                &output,
+                "    const selected = " + applicationQualifiedName(
+                    &model, "foundation.serializer.RequireArray") +
+                "($value, field) else error {\n" +
+                "        return .Err(error)\n    }\n" +
+                "    var items = selected\n    var at u64 = 0\n    var result = " +
+                applicationSerializerZeroValue(&program, &model, &value) + "\n" +
+                "    while true {\n" +
+                "        const found = items.PopFront() else { break }\n" +
+                "        const decoded = " + childName + "($found" + place +
+                "        result.Push($decoded)\n        at += 1\n    }\n" +
+                "    .Ok(result)\n}\n\n"
+            )
+        } else {
+            applicationAppend(
+                &output,
+                "    var result = " + applicationQualifiedName(&model, "std.json.NewArray") +
+                "()\n    var at u64 = 0\n    for item in value {\n" +
+                "        const encoded = " + childName + "(item" + place +
+                "        result.Add($encoded)\n        at += 1\n    }\n" +
+                "    .Ok(.Array(result))\n}\n\n"
+            )
+        }
         applicationEmitSerializerHelper(
             &program, &model, &child, childName, decode, &output)
         return
@@ -847,7 +894,7 @@ fn applicationEmitSerializerMethods(
                 }
                 const suffix = format.U64(plan.field)
                 const helper = applicationSerializerHelperName(
-                    serializer.type, plan.field, "", false)
+                    serializer.number, plan.field, "", false)
                 const key = applicationSerializerFieldKey(&model, &field, &plan)
                 applicationAppend(
                     &output,
@@ -923,7 +970,7 @@ fn applicationEmitSerializerMethods(
                 const suffix = format.U64(plan.field)
                 const key = applicationSerializerFieldKey(&model, &field, &plan)
                 const helper = applicationSerializerHelperName(
-                    serializer.type, plan.field, "", true)
+                    serializer.number, plan.field, "", true)
                 applicationAppend(
                     &output,
                     "        const fieldKey" + suffix + " = " + key + "\n" +
@@ -977,13 +1024,9 @@ fn applicationEmitSerializers(
             None: panic("application serializer plan slot is empty")
             Some(serializer): serializer
         }
-        var type = match program.structs.take(serializer.type) {
-            None: panic("serializer struct slot is empty")
-            Some(type): type
-        }
+        var type = applicationStruct(&program, serializer.type)
         applicationEmitSerializerMethods(
             &program, &model, &type, &serializer, &output)
-        program.structs.restore(serializer.type, $type)
         model.serializers.restore(index, $serializer)
         index += 1
     }
@@ -995,10 +1038,7 @@ fn applicationEmitSerializers(
         }
         const custom = applicationSerializerOptionPresent(serializer.encoder)
         if !custom {
-            var type = match program.structs.take(serializer.type) {
-                None: panic("serializer struct slot is empty")
-                Some(type): type
-            }
+            var type = applicationStruct(&program, serializer.type)
             var fieldIndex u64 = 0
             while fieldIndex < serializer.fields.len() {
                 var plan = match serializer.fields.take(fieldIndex) {
@@ -1015,7 +1055,7 @@ fn applicationEmitSerializers(
                         &model,
                         &field.type,
                         applicationSerializerHelperName(
-                            serializer.type, plan.field, "", false),
+                            serializer.number, plan.field, "", false),
                         false,
                         &output
                     )
@@ -1024,7 +1064,7 @@ fn applicationEmitSerializers(
                         &model,
                         &field.type,
                         applicationSerializerHelperName(
-                            serializer.type, plan.field, "", true),
+                            serializer.number, plan.field, "", true),
                         true,
                         &output
                     )
@@ -1033,7 +1073,8 @@ fn applicationEmitSerializers(
                         &model,
                         &field.type,
                         applicationSerializerHelperName(
-                            serializer.type, plan.field, "Direct", false),
+                            serializer.number, plan.field, "Direct", false),
+                        false,
                         false,
                         &output
                     )
@@ -1042,8 +1083,9 @@ fn applicationEmitSerializers(
                         &model,
                         &field.type,
                         applicationSerializerHelperName(
-                            serializer.type, plan.field, "Direct", true),
+                            serializer.number, plan.field, "Direct", true),
                         true,
+                        false,
                         &output
                     )
                     type.fields.restore(plan.field, $field)
@@ -1051,7 +1093,6 @@ fn applicationEmitSerializers(
                 serializer.fields.restore(fieldIndex, $plan)
                 fieldIndex += 1
             }
-            program.structs.restore(serializer.type, $type)
         }
         model.serializers.restore(index, $serializer)
         index += 1

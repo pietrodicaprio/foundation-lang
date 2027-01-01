@@ -35,6 +35,9 @@ struct compilerNativeOptions {
     sharedPackages own arena<compilerSharedPackage>
     target compilerTargetOptions
     noRunOutput Option<String>
+    // Whether the build needed a body that it had left out, and has to start from scratch.
+    missed bool = false
+    whole bool = false
     // The program is for a debugger.
     debugging bool = false
     testShard u64 = 0
@@ -678,7 +681,9 @@ fn compileGeneratedProgram(
     }
     const directory = path.Parent(generated)
     var runtimeArchive = compilerRuntimeArchive(compiler, sdkRoot, &target)
-    const direct = !verifyAllocations && linkerDirect(compiler, runtimeArchive, &target, &options)
+    // The check of the allocations is in the C that the compiler writes, so an object of Forge
+    // links the same way for the tests.
+    const direct = linkerDirect(compiler, runtimeArchive, &target, &options)
     const flags = companionFlags(&target, verifyAllocations)
     const compiled = companionFinish(compiler, sdkRoot, directory, flags, outputPath, &options)
     if compiled != 0 return compiled
