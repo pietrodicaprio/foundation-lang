@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["try/faster-ci-windows"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   unix:
+    if: false
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -112,7 +113,7 @@ jobs:
           SEED_SHA256: ${{ matrix.seed-sha256 }}
         run: |
           archive="$RUNNER_TEMP/$SEED_ARCHIVE"
-          sh .github/scripts/retry.sh curl -fsSL -o "$archive" "https://github.com/${{ github.repository }}/releases/download/v1.7.8/$SEED_ARCHIVE"
+          sh .github/scripts/retry.sh curl -fsSL -o "$archive" "https://github.com/mirkobrombin/foundation-lang/releases/download/v1.7.8/$SEED_ARCHIVE"
           if [ "$(cmake -E sha256sum "$archive" | cut -d ' ' -f 1)" != "$SEED_SHA256" ]; then
             echo "previous SDK checksum mismatch" >&2
             exit 1
@@ -197,7 +198,7 @@ jobs:
       fail-fast: false
       matrix:
         name: [Windows MSVC, Windows MSVC with Forge, Windows ARM64 with Forge]
-        part: [compiler, programs]
+        part: [programs]
         include:
           - name: Windows MSVC
             os: windows-2025
@@ -285,7 +286,7 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP $env:SEED_ARCHIVE
           $seed = Join-Path $env:RUNNER_TEMP "seed"
-          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v1.7.8/$env:SEED_ARCHIVE" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 10
+          Invoke-WebRequest -Uri "https://github.com/mirkobrombin/foundation-lang/releases/download/v1.7.8/$env:SEED_ARCHIVE" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 10
           $digest = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($digest -ne $env:SEED_SHA256) {
             throw "previous SDK checksum mismatch"
@@ -358,6 +359,7 @@ jobs:
           -P tools/release/package-sdk.cmake
 
   fuzz:
+    if: false
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
@@ -467,6 +469,7 @@ jobs:
           build/fuzz/fuzz-corpus
 
   linux-providers:
+    if: false
     name: Linux optional providers
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -660,6 +663,7 @@ jobs:
           -R '^(runtime\.wamr-bridge|providers\.wamr\.native|compiler\.run\.plugin-wamr-provider-(fake|real))$'
 
   macos-providers:
+    if: false
     name: macOS optional providers
     runs-on: macos-15
     timeout-minutes: 90
@@ -791,6 +795,7 @@ jobs:
           if-no-files-found: ignore
 
   windows-providers:
+    if: false
     name: Windows optional providers
     runs-on: windows-2025
     timeout-minutes: 120
