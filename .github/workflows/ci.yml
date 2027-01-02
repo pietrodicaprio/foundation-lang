@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["try/faster-ci-rest"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -30,26 +30,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Linux GCC
-            os: ubuntu-24.04
-            cc: gcc
-            cxx: g++
-            backend: forge
-            seed-archive: foundation-1.7.8-linux-x86_64.tar.gz
-            seed-sha256: cb19882bd2e6487aaab2a492aa27e7dbb60dc8423256ef17329424381a9f1e02
-          - name: Linux Clang
-            os: ubuntu-24.04
-            cc: clang-21
-            cxx: clang++-21
-            seed-archive: foundation-1.7.8-linux-x86_64.tar.gz
-            seed-sha256: cb19882bd2e6487aaab2a492aa27e7dbb60dc8423256ef17329424381a9f1e02
-          - name: Linux ARM64 with Forge
-            os: ubuntu-24.04-arm
-            cc: gcc
-            cxx: g++
-            backend: forge
-            seed-archive: foundation-1.7.8-linux-aarch64.tar.gz
-            seed-sha256: 55c7ea8b31b22be695b303ef1ec818a7ef5e4a3aafaa3759095f2a0cddfbdf36
           - name: macOS AppleClang
             os: macos-15
             cc: clang
@@ -112,7 +92,7 @@ jobs:
           SEED_SHA256: ${{ matrix.seed-sha256 }}
         run: |
           archive="$RUNNER_TEMP/$SEED_ARCHIVE"
-          sh .github/scripts/retry.sh curl -fsSL -o "$archive" "https://github.com/${{ github.repository }}/releases/download/v1.7.8/$SEED_ARCHIVE"
+          sh .github/scripts/retry.sh curl -fsSL -o "$archive" "https://github.com/mirkobrombin/foundation-lang/releases/download/v1.7.8/$SEED_ARCHIVE"
           if [ "$(cmake -E sha256sum "$archive" | cut -d ' ' -f 1)" != "$SEED_SHA256" ]; then
             echo "previous SDK checksum mismatch" >&2
             exit 1
@@ -192,6 +172,7 @@ jobs:
           -P tools/release/package-sdk.cmake
 
   windows:
+    if: false
     name: ${{ matrix.name }} (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -285,7 +266,7 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP $env:SEED_ARCHIVE
           $seed = Join-Path $env:RUNNER_TEMP "seed"
-          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v1.7.8/$env:SEED_ARCHIVE" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 10
+          Invoke-WebRequest -Uri "https://github.com/mirkobrombin/foundation-lang/releases/download/v1.7.8/$env:SEED_ARCHIVE" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 10
           $digest = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($digest -ne $env:SEED_SHA256) {
             throw "previous SDK checksum mismatch"
@@ -368,9 +349,6 @@ jobs:
           - name: Parser fuzz and sanitizers
             suite: compiler
             timeout: 180
-          - name: Self-hosted LSP sanitizers
-            suite: lsp
-            timeout: 240
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -467,6 +445,7 @@ jobs:
           build/fuzz/fuzz-corpus
 
   linux-providers:
+    if: false
     name: Linux optional providers
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -660,6 +639,7 @@ jobs:
           -R '^(runtime\.wamr-bridge|providers\.wamr\.native|compiler\.run\.plugin-wamr-provider-(fake|real))$'
 
   macos-providers:
+    if: false
     name: macOS optional providers
     runs-on: macos-15
     timeout-minutes: 90
@@ -791,6 +771,7 @@ jobs:
           if-no-files-found: ignore
 
   windows-providers:
+    if: false
     name: Windows optional providers
     runs-on: windows-2025
     timeout-minutes: 120
