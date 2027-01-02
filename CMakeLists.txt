@@ -9758,7 +9758,8 @@ if(BUILD_TESTING)
     )
     foreach(backend IN ITEMS c llvm forge)
         if(backend STREQUAL "forge" AND
-           NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|aarch64|arm64)$")
+           NOT "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}" MATCHES
+               "^(Linux-(x86_64|aarch64)|Windows-AMD64|Darwin-arm64)$")
             continue()
         endif()
         set(release_readelf "")
