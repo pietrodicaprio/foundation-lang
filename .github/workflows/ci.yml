@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["try/faster-ci"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -112,7 +112,7 @@ jobs:
           SEED_SHA256: ${{ matrix.seed-sha256 }}
         run: |
           archive="$RUNNER_TEMP/$SEED_ARCHIVE"
-          sh .github/scripts/retry.sh curl -fsSL -o "$archive" "https://github.com/${{ github.repository }}/releases/download/v1.7.8/$SEED_ARCHIVE"
+          sh .github/scripts/retry.sh curl -fsSL -o "$archive" "https://github.com/mirkobrombin/foundation-lang/releases/download/v1.7.8/$SEED_ARCHIVE"
           if [ "$(cmake -E sha256sum "$archive" | cut -d ' ' -f 1)" != "$SEED_SHA256" ]; then
             echo "previous SDK checksum mismatch" >&2
             exit 1
@@ -285,7 +285,7 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP $env:SEED_ARCHIVE
           $seed = Join-Path $env:RUNNER_TEMP "seed"
-          Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/download/v1.7.8/$env:SEED_ARCHIVE" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 10
+          Invoke-WebRequest -Uri "https://github.com/mirkobrombin/foundation-lang/releases/download/v1.7.8/$env:SEED_ARCHIVE" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 10
           $digest = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($digest -ne $env:SEED_SHA256) {
             throw "previous SDK checksum mismatch"
