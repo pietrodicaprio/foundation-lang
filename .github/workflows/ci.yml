@@ -13,8 +13,8 @@ on:
 
 env:
   FOUNDATION_CI_PASSES: ${{ inputs.repeat_suite && '3' || '1' }}
-  # Tests that use OpenSSL, SDL or WAMR. The jobs without providers run all the others.
-  PROVIDER_TESTS: '^(providers|compiler[.]run[.](plugin|c-callback-glib)|runtime[.](plugin|wamr|wasm)|abi[.]wasm)'
+  # The provider jobs run only these tests, so one that needs OpenSSL, SDL, WAMR or GLib has to match.
+  PROVIDER_TESTS: '^(providers|compiler[.]run[.](plugin|c-callback-glib)|runtime[.](plugin|wamr|wasm)|abi[.]wasm|tooling[.]sdk[.]relocated$)'
 
 permissions:
   contents: read
@@ -832,15 +832,15 @@ jobs:
           "LLVM_DIR=$root\lib\cmake\llvm" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Restore pinned OpenSSL
-        id: openssl
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore OpenSSL build
+        id: openssl-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/deps/openssl-3.5.6-prefix
-          key: openssl-3.5.6-windows-x64-${{ hashFiles('.github/workflows/ci.yml') }}
+          key: openssl-3.5.6-shared-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Build pinned OpenSSL
-        if: steps.openssl.outputs.cache-hit != 'true'
+        if: steps.openssl-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build/deps | Out-Null
@@ -859,6 +859,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
+
+      - name: Save OpenSSL build
+        if: steps.openssl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/deps/openssl-3.5.6-prefix
+          key: openssl-3.5.6-shared-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Build pinned SDL
         shell: pwsh
